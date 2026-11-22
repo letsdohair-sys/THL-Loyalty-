@@ -32,7 +32,15 @@ service cloud.firestore {
       // Clients may only touch a narrow self-service field set (loyalty
       // redemption, PIN changes, etc. all stay admin-driven in the current
       // app - the client app never writes its own client doc today).
-      allow write: if isAdmin();
+      allow create, delete: if isAdmin();
+      // Saving a checkout can also update the client's note and origin, so
+      // the kiosk may write those three fields and nothing else - not their
+      // name, phone, PIN, email or loyalty balance.
+      allow update: if isAdmin() || (
+        isKiosk() &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['personalNote', 'personalNoteDate', 'country'])
+      );
     }
 
     // records/{recordId} - visit history, has a clientId field.
@@ -43,8 +51,7 @@ service cloud.firestore {
         (resource.data.clientId == request.auth.uid || isAdmin() || isKiosk());
       // The kiosk creates the stub "Checked in" record and nothing else:
       // no services, no prices, no notes beyond the stub, and it is always
-      // flagged viaCheckin so it shows up in Awaiting Checkout. Filling in
-      // the real visit details is an update, and stays admin-only.
+      // flagged viaCheckin so it shows up in Awaiting Checkout.
       allow create: if isAdmin() || (
         isKiosk() &&
         request.resource.data.viaCheckin == true &&
@@ -52,7 +59,15 @@ service cloud.firestore {
         request.resource.data.keys().hasOnly(
           ['clientId', 'date', 'notes', 'photos', 'services', 'viaCheckin'])
       );
-      allow update, delete: if isAdmin();
+      // Checking someone out from the kiosk means filling in the visit that
+      // is still waiting, so the kiosk may write a record that has no
+      // services on it yet - exactly the ones in the Awaiting Checkout list.
+      // The moment services are saved the record is finished and only an
+      // admin can touch it again, so a completed visit can never be rewritten
+      // or deleted from the open kiosk.
+      allow update, delete: if isAdmin() || (
+        isKiosk() && resource.data.get('services', []).size() == 0
+      );
     }
 
     // hairChecks/{checkId} - clients submit their own "hair check" quiz
