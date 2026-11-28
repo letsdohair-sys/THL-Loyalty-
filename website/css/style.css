@@ -8,7 +8,7 @@
   --paper-warm:   #D2C0A9;
   --ink:          #1A150E;
   --ink-soft:     #574C3D;
-  --ink-faint:    #8A7C69;
+  --ink-faint:    #5F5140;
   --rule:         rgba(26,21,14,0.16);
   --rule-strong:  #111111;
   --gold:         #A98040;
@@ -412,29 +412,36 @@ a:focus-visible, button:focus-visible {
 }
 
 /* ---------- Services: a typeset list, not a table ---------- */
-.service-list { border-top: 1px solid var(--rule); }
+.service-list { border-top: 1px solid var(--rule); max-width: 1040px; }
 .service-row {
   display: grid;
-  grid-template-columns: 1.2fr 2fr auto;
-  gap: 40px;
+  /* The price used to sit on the far right edge of a 1440px row, stranded
+     a long way from the text it belongs to. Capping the width keeps the
+     three columns reading as one line. */
+  grid-template-columns: 1fr 1.9fr minmax(110px, max-content);
+  gap: 36px;
   align-items: baseline;
-  padding: 40px 0;
+  padding: 36px 0;
   border-bottom: 1px solid var(--rule);
+  max-width: 1040px;
 }
 @media (max-width: 800px) { .service-row { grid-template-columns: 1fr; gap: 10px; } }
 .service-row h3 { font-size: 1.5rem; font-weight: 300; }
-.service-row p { margin: 0; color: var(--ink-soft); font-size: 0.9rem; }
+.service-row p { margin: 0; color: var(--ink-soft); font-size: 0.95rem; line-height: 1.65; }
 .service-row .price {
-  font-size: 0.66rem;
-  text-transform: uppercase;
-  letter-spacing: 0.2em;
-  color: var(--ink-faint);
+  /* Was 0.66rem in the faintest colour on the page - effectively unreadable
+     for the one thing a client is looking for. */
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: var(--ink);
   white-space: nowrap;
+  text-align: right;
 }
 
 .service-group-title {
-  font-size: 0.66rem;
-  color: var(--ink-faint);
+  font-size: 0.72rem;
+  color: var(--ink-soft);
   margin: 96px 0 12px;
 }
 .service-group-title:first-child { margin-top: 0; }
