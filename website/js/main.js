@@ -17,16 +17,36 @@ document.addEventListener('DOMContentLoaded', () => {
     );
   }
 
-  // ---- Intro (home page only) ----
-  const intro = document.querySelector('.intro');
-  if (intro) {
-    const sig = document.getElementById('thlSound');
-    const soundBtn = intro.querySelector('.intro__sound');
+  // ---- Landing entrance (home page only) ----
+  // The reveal plays on its own the moment the page loads — no click
+  // required. Sound tries to play automatically too, but this is a hard
+  // browser rule, not a choice: unmuted audio is blocked before any click
+  // has happened anywhere on the page, on a first visit in most browsers.
+  // When that happens the attempt just fails quietly and the small sound
+  // toggle stays there for anyone who wants to turn it on themselves.
+  const landing = document.querySelector('.landing');
+  if (landing) {
+    const sig      = document.getElementById('thlSound');
+    const skipBtn  = landing.querySelector('.landing__skip');
+    const soundBtn = landing.querySelector('.landing__sound');
 
-    // Sound preference persists across pages/visits.
     let muted = localStorage.getItem('thl-muted') === '1';
     const paintSound = () => soundBtn && soundBtn.classList.toggle('is-muted', muted);
     paintSound();
+
+    function play(el, vol) {
+      if (muted || !el) return;
+      try {
+        el.currentTime = 0;
+        el.volume = vol;
+        el.play().catch(() => {});   // blocked before any click on this page — expected, not an error
+      } catch (err) {}
+    }
+
+    const skip = () => {
+      if (sig) sig.pause();
+      landing.classList.add('is-started', 'is-skipped');
+    };
 
     if (soundBtn) {
       soundBtn.addEventListener('click', (e) => {
@@ -34,51 +54,25 @@ document.addEventListener('DOMContentLoaded', () => {
         muted = !muted;
         localStorage.setItem('thl-muted', muted ? '1' : '0');
         paintSound();
-        if (!muted) play(sig, 0.45);   // preview so they hear what they turned on
+        // This click is itself a valid gesture — use it to start the sound
+        // if it was blocked on load and the visitor just turned it on.
+        if (!muted) play(sig, 0.75);
       });
     }
 
-    function play(el, vol) {
-      if (muted || !el) return;
-      try {
-        el.currentTime = 0;
-        el.volume = vol;
-        el.play().catch(() => {});   // browsers block audio without a gesture; fail quietly
-      } catch (err) {}
-    }
-
-    const hide = () => {
-      intro.classList.add('is-hidden');
-      sessionStorage.setItem('thl-intro-seen', '1');
-      document.body.style.overflow = '';
-    };
-
-    // The snip plays on the click that enters the site — browsers require a gesture.
-    const enterSite = () => {
-      play(sig, 0.75);
-      setTimeout(hide, 620);   // let the first note land before the plate lifts
-    };
-
-    const alreadySeen = sessionStorage.getItem('thl-intro-seen');
+    const alreadySeen  = sessionStorage.getItem('thl-intro-seen');
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     if (alreadySeen || reduceMotion) {
-      intro.classList.add('is-hidden');
+      skip();   // returning visitors, or anyone who's asked for less motion, see it settled
     } else {
-      document.body.style.overflow = 'hidden';
-      window.setTimeout(hide, 11000);   // long fallback; the visitor normally clicks
+      play(sig, 0.75);                       // attempt immediately, no gesture required from here
+      landing.classList.add('is-started');   // the visual reveal always plays, regardless of audio
     }
 
-    const enterBtn = intro.querySelector('.intro__enter');
-    const skipBtn  = intro.querySelector('.intro__skip');
-    if (enterBtn) enterBtn.addEventListener('click', enterSite);
-    if (skipBtn)  skipBtn.addEventListener('click', hide);
+    if (skipBtn) skipBtn.addEventListener('click', skip);
 
-    // Clicking anywhere on the plate also enters.
-    intro.addEventListener('click', (e) => {
-      if (e.target.closest('.intro__sound') || e.target.closest('.intro__skip')) return;
-      enterSite();
-    });
+    sessionStorage.setItem('thl-intro-seen', '1');
   }
 
   // ---- Scroll reveal ----
