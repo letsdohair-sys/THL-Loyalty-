@@ -14,14 +14,29 @@ Plain HTML/CSS/JS, no build step — open `index.html` directly or serve the fol
 - `js/main.js` — mobile nav toggle, footer year, contact form handling
 - `assets/` — put real photos here (logo, hero images, gallery shots)
 
-## To customize
+## Still needed before this can go live
 
-- Replace all `[ Photo ]` / `[ Replace with... ]` placeholders with real images.
-- Update address, phone, email, and hours in the footer and `contact.html`.
-- Update pricing on `services.html` to match your real menu.
-- The "Loyalty Rewards" button links to `#` — point it at the deployed loyalty app URL.
-- Wire the contact form up to a real endpoint (Formspree, Netlify Forms, etc.) — it currently
-  only shows a placeholder confirmation message.
+Everything marked `[ ... ]` on the pages is a real gap, not decoration:
+
+- **Photos.** 14 slots — the hero, four on the home page, one on About, eight
+  in the gallery. These are the biggest visual gap.
+- **Prices.** The service list is real (pulled from the loyalty app) but every
+  price reads `[ price ]`. Nickita keeps the real ones in the loyalty app
+  under Services.
+- **Street address, phone, and opening hours.** Currently placeholders in the
+  footer of every page and on `contact.html`. The city (Smyrna, GA) is real.
+- **The email** clients should write to.
+- **The contact form** only shows a fake confirmation. It needs a real
+  endpoint (Formspree, Netlify Forms, or similar) before anyone relies on it.
+- **The map** on `contact.html` is a placeholder for a Google Maps embed.
+
+## Already wired to real things
+
+- The logo is the salon's own mark, lifted from the loyalty app.
+- **Book Now / Book an Appointment** → the Salon Lofts scheduler.
+- **Loyalty Rewards / Open Loyalty App** → the live loyalty app.
+- The service menu matches the loyalty app's catalogue, so the two cannot
+  drift apart.
 
 ## Deploying
 

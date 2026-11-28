@@ -129,6 +129,25 @@ img {
   color: var(--accent);
 }
 
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* The mark carries its own wordmark, but it is unreadable at header size,
+   so it sits as a badge next to real text. */
+.logo img {
+  display: block;
+  height: 44px;
+  width: auto;
+  flex: none;
+}
+
+@media (max-width: 480px) {
+  .logo-text { display: none; }
+}
+
 .nav-links {
   display: flex;
   align-items: center;
