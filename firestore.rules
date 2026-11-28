@@ -136,6 +136,14 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // siteStats/* - website visitor counts for the public marketing site.
+    // Written and read only by the recordVisit / siteStats Cloud Functions
+    // via the Admin SDK, which bypasses these rules. Closed to every client
+    // SDK so nobody can forge or scramble the numbers from a browser.
+    match /siteStats/{day} {
+      allow read, write: if false;
+    }
+
     // Default-deny anything not explicitly matched above.
     match /{document=**} {
       allow read, write: if false;
