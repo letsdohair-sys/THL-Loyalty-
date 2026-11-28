@@ -34,13 +34,30 @@ document.addEventListener('DOMContentLoaded', () => {
     const paintSound = () => soundBtn && soundBtn.classList.toggle('is-muted', muted);
     paintSound();
 
+    let hasPlayed = false;
+
     function play(el, vol) {
       if (muted || !el) return;
       try {
         el.currentTime = 0;
         el.volume = vol;
-        el.play().catch(() => {});   // blocked before any click on this page — expected, not an error
+        el.play().then(() => { hasPlayed = true; })
+                 .catch(() => {});   // blocked before any gesture — expected, not an error
       } catch (err) {}
+    }
+
+    // Browsers refuse audio until the visitor has interacted with the page,
+    // so arm the chime to fire on their very first tap or click anywhere -
+    // Enter, Skip, the page itself. Runs at most once, and never if they
+    // have deliberately muted.
+    function armFirstGesture() {
+      const fire = () => {
+        if (!muted && !hasPlayed) play(sig, 0.75);
+        ['pointerdown', 'keydown', 'touchstart'].forEach((ev) =>
+          document.removeEventListener(ev, fire));
+      };
+      ['pointerdown', 'keydown', 'touchstart'].forEach((ev) =>
+        document.addEventListener(ev, fire, { once: false, passive: true }));
     }
 
     const skip = () => {
@@ -51,11 +68,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (soundBtn) {
       soundBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        muted = !muted;
+        // If the chime has not actually been heard yet, the first tap means
+        // "I want sound", never "mute it" — otherwise someone who heard
+        // nothing because the browser blocked autoplay taps the speaker
+        // hoping for sound and silences it instead, for good.
+        muted = hasPlayed ? !muted : false;
         localStorage.setItem('thl-muted', muted ? '1' : '0');
         paintSound();
-        // This click is itself a valid gesture — use it to start the sound
-        // if it was blocked on load and the visitor just turned it on.
         if (!muted) play(sig, 0.75);
       });
     }
@@ -66,7 +85,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (alreadySeen || reduceMotion) {
       skip();   // returning visitors, or anyone who's asked for less motion, see it settled
     } else {
-      play(sig, 0.75);                       // attempt immediately, no gesture required from here
+      play(sig, 0.75);                       // try straight away; usually blocked
+      armFirstGesture();                     // ...so it also fires on their first tap
       landing.classList.add('is-started');   // the visual reveal always plays, regardless of audio
     }
 
