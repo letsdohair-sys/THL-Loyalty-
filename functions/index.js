@@ -145,3 +145,95 @@ exports.migrateAdminPin = onCall(async () => {
   await settingsRef.update({ adminPin: FieldValue.delete() });
   return { migrated: true };
 });
+
+// ---------------------------------------------------------------------------
+// Website visitor stats (thehairloungebynickita.net)
+//
+// The public site is static (GitHub Pages), so it cannot count its own
+// traffic. These two endpoints do it instead. Writes go through the Admin
+// SDK, so the siteStats collection stays completely closed to client SDKs -
+// nobody can reach in from a browser and inflate or scramble the numbers.
+// ---------------------------------------------------------------------------
+
+const { onRequest } = require("firebase-functions/v2/https");
+
+const SITE_ORIGINS = [
+  "https://www.thehairloungebynickita.net",
+  "https://thehairloungebynickita.net",
+];
+
+// Page paths become Firestore map keys, so they must not contain dots or
+// slashes. "/services.html" -> "services", "/" -> "home".
+function pageKey(raw) {
+  let p = String(raw || "").split("?")[0].split("#")[0];
+  p = p.replace(/^\/+/, "").replace(/\.html?$/i, "");
+  p = p.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-");
+  p = p.replace(/^-|-$/g, "");
+  return p ? p.slice(0, 40) : "home";
+}
+
+function todayKey() {
+  // Fixed to Eastern time so "today" means today in Smyrna, not UTC.
+  return new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+}
+
+exports.recordVisit = onRequest(
+  { cors: SITE_ORIGINS, region: "us-central1" },
+  async (req, res) => {
+    try {
+      const day = todayKey();
+      const key = pageKey(req.query.p);
+      // The browser sets u=1 only on the first page it opens that day, so
+      // "visitors" counts people and "views" counts page loads.
+      const isNewVisitor = req.query.u === "1";
+
+      // Note: a dotted key like "pages.home" only works with update(), not
+      // with set({merge:true}) - it would be stored as a literal field name.
+      // A nested map merges correctly and the increment still applies.
+      const update = {
+        date: day,
+        views: FieldValue.increment(1),
+        updatedAt: FieldValue.serverTimestamp(),
+        pages: { [key]: FieldValue.increment(1) },
+      };
+      if (isNewVisitor) update.visitors = FieldValue.increment(1);
+
+      await db.collection("siteStats").doc(day).set(update, { merge: true });
+      res.set("Cache-Control", "no-store");
+      res.status(204).send("");
+    } catch (e) {
+      // Never let a counting failure surface to a visitor.
+      console.error("recordVisit failed", e);
+      res.status(204).send("");
+    }
+  }
+);
+
+exports.siteStats = onRequest(
+  { cors: SITE_ORIGINS, region: "us-central1" },
+  async (req, res) => {
+    try {
+      const snap = await db
+        .collection("siteStats")
+        .orderBy("date", "desc")
+        .limit(120)
+        .get();
+
+      const days = snap.docs.map((d) => {
+        const v = d.data() || {};
+        return {
+          date: d.id,
+          views: v.views || 0,
+          visitors: v.visitors || 0,
+          pages: v.pages || {},
+        };
+      });
+
+      res.set("Cache-Control", "no-store");
+      res.status(200).json({ days });
+    } catch (e) {
+      console.error("siteStats failed", e);
+      res.status(500).json({ error: "unavailable" });
+    }
+  }
+);

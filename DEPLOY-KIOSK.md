@@ -92,19 +92,29 @@ retesting — a stale page will look like the change didn't work.
 ## What the kiosk token can and cannot do
 
 Anyone who opens the check-in screen gets a `kiosk` token. The rules give
-that claim exactly four things:
+that claim exactly what the kiosk workflow needs:
 
 - read the client list (the app only ever shows search matches, never the
   roster, but the token itself can read the collection — see below)
-- read visit records (`Td` reads a client's prior visits to build their
-  greeting)
-- create a check-in stub record (must be flagged `viaCheckin`, must carry
-  no services, and may contain no other fields)
+- read visit records, for the Awaiting Checkout list and the greeting
+- create a check-in stub (must be flagged `viaCheckin`, must carry no
+  services, and may contain no other fields)
+- **finish a visit that is still waiting** — write or delete a record that
+  has no services on it yet, i.e. one actually in the Awaiting Checkout
+  list. The moment services are saved, the visit is done and only an admin
+  can touch it again, so a completed visit can never be rewritten or
+  deleted from the open kiosk
+- write a client's `personalNote`, `personalNoteDate` and `country`, which
+  saving a checkout can also change
 - change `checkinCounter` and `lastMilestoneWinner` in `settings/config`
 
-It **cannot** edit or delete anything else, add or delete clients, change
-prices, services, the schedule or licences, or read the admin PIN. All of
-that still needs the admin claim, which still needs the admin PIN.
+It **cannot** change a client's name, phone, email, PIN or loyalty
+balance, hand out a reward, add or delete a client, change prices,
+services, the schedule or licences, or read the admin PIN. All of that
+still needs the admin claim, which still needs the admin PIN.
+
+One consequence worth knowing: correcting a visit **after** it has been
+saved needs the admin PIN, because by then it is no longer "waiting".
 
 ### The honest limit
 
