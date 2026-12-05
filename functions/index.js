@@ -177,11 +177,32 @@ function todayKey() {
   return new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 }
 
+// Booking happens off-site, so a click on a booking link is the last thing
+// we can see. Only these two are accepted, so a stray request cannot invent
+// new counters.
+const BOOKING_KINDS = ["hair", "head_spa"];
+
 exports.recordVisit = onRequest(
   { cors: SITE_ORIGINS, region: "us-central1" },
   async (req, res) => {
     try {
       const day = todayKey();
+
+      // c=hair | head_spa records a booking click instead of a page view.
+      // It must not touch views or visitors: the visitor is already counted
+      // for the page they clicked from, and counting it again would
+      // overstate both.
+      const kind = String(req.query.c || "");
+      if (BOOKING_KINDS.indexOf(kind) !== -1) {
+        await db.collection("siteStats").doc(day).set({
+          date: day,
+          updatedAt: FieldValue.serverTimestamp(),
+          clicks: { [kind]: FieldValue.increment(1) },
+        }, { merge: true });
+        res.set("Cache-Control", "no-store");
+        return res.status(204).send("");
+      }
+
       const key = pageKey(req.query.p);
       // The browser sets u=1 only on the first page it opens that day, so
       // "visitors" counts people and "views" counts page loads.
@@ -226,6 +247,7 @@ exports.siteStats = onRequest(
           views: v.views || 0,
           visitors: v.visitors || 0,
           pages: v.pages || {},
+          clicks: v.clicks || {},
         };
       });
 
