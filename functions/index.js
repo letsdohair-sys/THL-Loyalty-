@@ -182,6 +182,10 @@ function todayKey() {
 // new counters.
 const BOOKING_KINDS = ["hair", "head_spa"];
 
+// Where a visitor arrived from, recorded once per visitor per day. Fixed
+// list, so a stray request cannot invent new counters.
+const SOURCES = ["instagram", "facebook", "google", "direct", "other"];
+
 exports.recordVisit = onRequest(
   { cors: SITE_ORIGINS, region: "us-central1" },
   async (req, res) => {
@@ -198,6 +202,19 @@ exports.recordVisit = onRequest(
           date: day,
           updatedAt: FieldValue.serverTimestamp(),
           clicks: { [kind]: FieldValue.increment(1) },
+        }, { merge: true });
+        res.set("Cache-Control", "no-store");
+        return res.status(204).send("");
+      }
+
+      // s=<source> records where a visitor came from. Like a booking click
+      // it is not a page view, so views and visitors are left alone.
+      const src = String(req.query.s || "");
+      if (SOURCES.indexOf(src) !== -1) {
+        await db.collection("siteStats").doc(day).set({
+          date: day,
+          updatedAt: FieldValue.serverTimestamp(),
+          sources: { [src]: FieldValue.increment(1) },
         }, { merge: true });
         res.set("Cache-Control", "no-store");
         return res.status(204).send("");
@@ -248,6 +265,7 @@ exports.siteStats = onRequest(
           visitors: v.visitors || 0,
           pages: v.pages || {},
           clicks: v.clicks || {},
+          sources: v.sources || {},
         };
       });
 
