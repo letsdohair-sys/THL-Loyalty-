@@ -15,12 +15,11 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == clientId;
     }
 
-    // The walk-up check-in kiosk. No PIN is typed at the kiosk, so this
-    // claim is handed out to anyone who opens the check-in screen - it is
-    // therefore scoped to exactly what punching a loyalty card needs and
-    // nothing else. Deliberately NOT a stand-in for admin.
+    // The salon's own check-in device, unlocked once with the admin PIN by
+    // the kioskLogin function. The older {kiosk: true} claim was given to
+    // anyone who opened the page, so it no longer counts for anything.
     function isKiosk() {
-      return isSignedIn() && request.auth.token.kiosk == true;
+      return isSignedIn() && request.auth.token.kioskDevice == true;
     }
 
     // clients/{clientId} - doc ID equals the signed-in client's uid (custom
@@ -141,6 +140,11 @@ service cloud.firestore {
     // via the Admin SDK, which bypasses these rules. Closed to every client
     // SDK so nobody can forge or scramble the numbers from a browser.
     match /siteStats/{day} {
+      allow read, write: if false;
+    }
+
+    // loginAttempts/* - failed sign-in counters, Cloud Functions only.
+    match /loginAttempts/{key} {
       allow read, write: if false;
     }
 

@@ -20,6 +20,46 @@ function hashPin(pin, salt) {
   return crypto.scryptSync(String(pin), salt, 64).toString("hex");
 }
 
+/**
+ * Counts failed sign-ins so a PIN cannot be guessed by trying them all.
+ * The attempt is counted before the PIN is checked, in a transaction, so
+ * many guesses sent at once cannot slip past. Success gives it back.
+ */
+async function takeAttempt(key, max, minutes) {
+  const id = crypto.createHash("sha256").update(key).digest("hex").slice(0, 40);
+  const ref = db.collection("loginAttempts").doc(id);
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const now = Date.now();
+    const d = snap.exists && snap.data().until > now ? snap.data() : { count: 0, until: now + minutes * 60000 };
+    if (d.count >= max) {
+      throw new HttpsError("resource-exhausted", "Too many tries. Please wait a few minutes and try again.");
+    }
+    tx.set(ref, { count: d.count + 1, until: d.until });
+  });
+  return () => ref.set({ count: FieldValue.increment(-1) }, { merge: true });
+}
+
+const ipOf = (request) => (request.rawRequest && request.rawRequest.ip) || "unknown";
+
+async function verifyAdminPin(request, pin) {
+  if (!pin || String(pin).length < 4) {
+    throw new HttpsError("invalid-argument", "PIN must be at least 4 digits.");
+  }
+  const undoIp = await takeAttempt("admin-ip:" + ipOf(request), 5, 15);
+  const undoAll = await takeAttempt("admin-all", 40, 60);
+  const doc = await ADMIN_DOC.get();
+  if (!doc.exists) throw new HttpsError("failed-precondition", "not-configured");
+  const data = doc.data();
+  const a = Buffer.from(hashPin(pin, data.salt), "hex");
+  const b = Buffer.from(data.hash, "hex");
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    throw new HttpsError("permission-denied", "Incorrect PIN.");
+  }
+  await undoIp();
+  await undoAll();
+}
+
 function newSalt() {
   return crypto.randomBytes(16).toString("hex");
 }
@@ -38,6 +78,8 @@ exports.clientLogin = onCall(async (request) => {
     throw new HttpsError("invalid-argument", "Phone and PIN are required.");
   }
   const normalized = normalizePhone(phone);
+  const undoPhone = await takeAttempt("client:" + normalized, 5, 15);
+  const undoIp = await takeAttempt("client-ip:" + ipOf(request), 20, 15);
   const snap = await db.collection("clients").get();
   const match = snap.docs.find((d) => {
     const data = d.data();
@@ -46,6 +88,8 @@ exports.clientLogin = onCall(async (request) => {
   if (!match) {
     throw new HttpsError("not-found", "No match found.");
   }
+  await undoPhone();
+  await undoIp();
   const token = await auth.createCustomToken(match.id);
   return { token, client: { id: match.id, ...match.data() } };
 });
@@ -78,30 +122,21 @@ exports.adminLogin = onCall(async (request) => {
     const token = await auth.createCustomToken(ADMIN_UID, { admin: true });
     return { token };
   }
-  const data = doc.data();
-  const candidate = hashPin(pin, data.salt);
-  if (candidate !== data.hash) {
-    throw new HttpsError("permission-denied", "Incorrect PIN.");
-  }
+  await verifyAdminPin(request, pin);
   const token = await auth.createCustomToken(ADMIN_UID, { admin: true });
   return { token };
 });
 
 /**
- * The salon's walk-up check-in kiosk. There is deliberately no credential
- * here: anyone who opens the check-in screen gets one of these tokens, the
- * same way anyone standing at the iPad can already tap a name.
- *
- * What keeps this safe is the *claim*, not the login. A kiosk token carries
- * {kiosk: true} and nothing else, and firestore.rules grants that claim only
- * the four things punching a loyalty card needs: read the client list, read
- * visit records, create a visit record, and bump the check-in counter in
- * settings/config. It cannot delete anything, cannot touch services, slots,
- * trends, licences or the rest of settings, cannot read secure/*, and cannot
- * edit a client. Everything on the admin side still requires the admin PIN.
+ * Unlocks check-in on one device. It needs the admin PIN (or an admin who is
+ * already signed in), once per device; the device then stays unlocked. The
+ * claim is deliberately a new one: sessions handed out by the old, open
+ * version of this function carry {kiosk: true}, which the rules now ignore.
  */
-exports.kioskLogin = onCall(async () => {
-  const token = await auth.createCustomToken(KIOSK_UID, { kiosk: true });
+exports.kioskLogin = onCall(async (request) => {
+  const isAdmin = !!(request.auth && request.auth.token && request.auth.token.admin === true);
+  if (!isAdmin) await verifyAdminPin(request, request.data && request.data.pin);
+  const token = await auth.createCustomToken(KIOSK_UID, { kioskDevice: true });
   return { token };
 });
 
